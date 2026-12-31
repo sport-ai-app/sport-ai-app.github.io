@@ -3,89 +3,98 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-  <title>Sport AI — Локальный ИИ</title>
-  <meta name="description" content="Sport AI — быстрый и приватный веб-интерфейс для общения с локальным ИИ через LM Studio." />
+  <title>Sport AI</title>
+  <meta name="description" content="Sport AI — чистый веб-интерфейс для локального ИИ через LM Studio." />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github.min.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Mobile backdrop -->
     <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
 
     <!-- Sidebar -->
-    <aside id="sidebar" class="sidebar" aria-label="История чатов">
-      <div class="sidebar-header">
-        <div class="brand">
-          <div class="brand-logo" aria-hidden="true">
+    <aside id="sidebar" class="sidebar" aria-label="Разговоры">
+      <div class="sidebar-top">
+        <div class="sidebar-nav-left">
+          <div class="brand-mark" title="Sport AI">
             <svg viewBox="0 0 24 24" fill="none">
-              <path d="M13.5 3L5.5 13.5H12L10.5 21L18.5 10.5H12L13.5 3Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+              <path d="M5 18.5L12 4.5L19 18.5H16.1L12 10.2L7.9 18.5H5Z" fill="currentColor"/>
             </svg>
           </div>
-          <div class="brand-text">
-            <span class="brand-name">Sport AI</span>
-            <span class="brand-badge">LOCAL</span>
-          </div>
+          <span class="brand-title">Sport AI</span>
         </div>
-        <button id="closeSidebarBtn" class="icon-btn mobile-only" title="Закрыть меню" aria-label="Закрыть меню">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-        </button>
+        <div class="sidebar-nav-right">
+          <button id="toggleSidebarDesktopBtn" class="icon-btn" title="Свернуть панель" aria-label="Свернуть панель">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2"/>
+              <line x1="9" y1="4" x2="9" y2="20"/>
+            </svg>
+          </button>
+          <button id="closeSidebarBtn" class="icon-btn mobile-only" title="Закрыть" aria-label="Закрыть">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
       </div>
 
       <button id="newChatBtn" class="new-chat-btn">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-        <span>Новый чат</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span>Новый разговор</span>
       </button>
 
-      <div class="sidebar-section-label">История</div>
+      <div class="sidebar-quick-links">
+        <button id="quickRefreshBtn" class="sidebar-link-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+            <path d="M16 16h5v5"/>
+          </svg>
+          <span>Обновить модели</span>
+        </button>
+      </div>
+
+      <div class="sidebar-section-header">
+        <span>Разговоры</span>
+        <span id="chatCountLabel" class="sidebar-count"></span>
+      </div>
+
       <div id="chatList" class="chat-list" role="list"></div>
 
       <div class="sidebar-footer">
-        <button id="openSettingsBtn" class="sidebar-action-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <button id="openSettingsBtn" class="sidebar-link-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3"/>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
           </svg>
-          <span>Настройки и сервер</span>
+          <span>Настройки</span>
         </button>
       </div>
     </aside>
 
-    <!-- Main area -->
+    <!-- Main Workspace -->
     <main class="main-area">
-      <!-- Top Bar -->
       <header class="topbar">
         <div class="topbar-left">
-          <button id="openSidebarBtn" class="icon-btn mobile-only" title="Открыть меню" aria-label="Открыть меню">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          <button id="openSidebarBtn" class="icon-btn show-when-collapsed" title="Открыть панель" aria-label="Открыть панель">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2"/>
+              <line x1="9" y1="4" x2="9" y2="20"/>
+            </svg>
           </button>
-
-          <div class="model-picker">
-            <select id="modelSelect" class="model-select" aria-label="Выбор модели">
-              <option value="">Загрузка моделей...</option>
-            </select>
-            <button id="refreshModelsBtn" class="icon-btn subtle" title="Обновить список моделей" aria-label="Обновить список моделей">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
-                <path d="M3 3v5h5"/>
-                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
-                <path d="M16 16h5v5"/>
-              </svg>
-            </button>
-          </div>
+          <span id="chatHeaderTitle" class="topbar-title">Новый разговор</span>
         </div>
 
         <div class="topbar-right">
-          <button id="statusPill" class="status-pill disconnected" title="Статус подключения к LM Studio">
+          <button id="statusPill" class="status-indicator disconnected" title="Статус подключения LM Studio">
             <span class="status-dot"></span>
             <span id="statusText">Нет связи</span>
           </button>
-          <button id="exportChatBtn" class="icon-btn subtle" title="Скачать диалог (.md)" aria-label="Скачать диалог">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <button id="exportChatBtn" class="icon-btn" title="Экспорт в Markdown" aria-label="Экспорт в Markdown">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
               <polyline points="7 10 12 15 17 10"/>
               <line x1="12" y1="15" x2="12" y2="3"/>
@@ -94,88 +103,79 @@
         </div>
       </header>
 
-      <!-- Connection alert banner (shown when offline) -->
-      <div id="offlineBanner" class="offline-banner hidden">
-        <div class="offline-banner-text">
-          <strong>Нет подключения к LM Studio</strong>
-          <span id="offlineBannerHint">Убедись, что локальный сервер запущен с включённым CORS, или укажи HTTPS-туннель в настройках.</span>
-        </div>
-        <div class="offline-banner-actions">
-          <button id="bannerRetryBtn" class="btn-sm">Повторить</button>
-          <button id="bannerSettingsBtn" class="btn-sm primary">Настроить</button>
+      <!-- Subtle offline bar -->
+      <div id="offlineBanner" class="offline-bar hidden">
+        <span id="offlineBannerHint">LM Studio не отвечает. Запусти Local Server с включённым CORS.</span>
+        <div class="offline-bar-actions">
+          <button id="bannerRetryBtn" class="text-btn">Повторить</button>
+          <button id="bannerSettingsBtn" class="text-btn primary">Настройки</button>
         </div>
       </div>
 
       <!-- Messages Viewport -->
       <section id="messagesContainer" class="messages-container" aria-live="polite">
         <div id="welcomeScreen" class="welcome-screen">
-          <div class="welcome-emblem">
-            <svg viewBox="0 0 24 24" fill="none">
-              <path d="M13.5 3L5.5 13.5H12L10.5 21L18.5 10.5H12L13.5 3Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
-            </svg>
-          </div>
-          <h1>Привет, это Sport AI</h1>
-          <p class="welcome-subtitle">Твой приватный ИИ, работающий прямо на видеокарте твоего ПК. Выбери модель сверху и напиши первый вопрос.</p>
-
-          <div class="prompt-grid">
-            <button class="prompt-card" data-prompt="Составь программу тренировок на 3 дня в неделю для набора силы и выносливости с разминкой.">
-              <span class="prompt-card-title">Программа тренировок</span>
-              <span class="prompt-card-desc">План на 3 дня с акцентом на силу и выносливость</span>
-            </button>
-            <button class="prompt-card" data-prompt="Помоги рассчитать дневную норму КБЖУ для рекомпозиции тела и предложи 3 простых высокобелковых ужина.">
-              <span class="prompt-card-title">Питание и КБЖУ</span>
-              <span class="prompt-card-desc">Расчёт макросов и идеи простых ужинов</span>
-            </button>
-            <button class="prompt-card" data-prompt="Объясни простыми словами, как работают нейросети-трансформеры, и приведи понятную аналогию.">
-              <span class="prompt-card-title">Разбор сложной темы</span>
-              <span class="prompt-card-desc">Понятное объяснение без лишней воды</span>
-            </button>
-            <button class="prompt-card" data-prompt="Напиши чистый скрипт на Python, который отслеживает мои тренировки и строит статистику прогресса.">
-              <span class="prompt-card-title">Помощь с кодом</span>
-              <span class="prompt-card-desc">Генерация и разбор кода на любом языке</span>
-            </button>
-          </div>
+          <h1>Sport AI</h1>
+          <p class="welcome-subtitle">Локальный ассистент на базе LM Studio</p>
         </div>
 
         <div id="messagesList" class="messages-list"></div>
       </section>
 
-      <!-- Composer -->
-      <div class="composer-wrapper">
-        <div class="composer-inner">
-          <!-- Attached image preview -->
+      <!-- Floating Bottom Composer -->
+      <div class="composer-area">
+        <div class="composer-container">
           <div id="attachmentsPreview" class="attachments-preview hidden"></div>
 
-          <div class="composer-box">
-            <input id="imageInput" type="file" accept="image/*" multiple hidden />
-            <button id="attachBtn" class="icon-btn composer-icon" title="Прикрепить изображение (для мультимодальных моделей)" aria-label="Прикрепить изображение">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="3"/>
-                <circle cx="8.5" cy="8.5" r="1.5"/>
-                <polyline points="21 15 16 10 5 21"/>
-              </svg>
-            </button>
-
+          <div class="composer-card">
             <textarea
               id="messageInput"
               class="message-input"
               rows="1"
-              placeholder="Напиши сообщение Sport AI... (Shift+Enter — новая строка)"
+              placeholder="Напишите сообщение..."
               autocomplete="off"
             ></textarea>
 
-            <button id="sendBtn" class="send-btn" title="Отправить" aria-label="Отправить">
-              <svg id="sendIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="12" y1="19" x2="12" y2="5"/>
-                <polyline points="5 12 12 5 19 12"/>
-              </svg>
-              <svg id="stopIcon" class="hidden" viewBox="0 0 24 24" fill="currentColor">
-                <rect x="6" y="6" width="12" height="12" rx="2"/>
-              </svg>
-            </button>
-          </div>
-          <div class="composer-meta">
-            <span>Данные отправляются только на твой ПК · История хранится локально в браузере</span>
+            <div class="composer-toolbar">
+              <div class="composer-toolbar-left">
+                <input id="imageInput" type="file" accept="image/*" multiple hidden />
+                <button id="attachBtn" class="tool-icon-btn" title="Прикрепить изображение" aria-label="Прикрепить изображение">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                    <path d="M12 5v14M5 12h14"/>
+                  </svg>
+                </button>
+
+                <div class="inline-select-wrap" title="Выбор модели">
+                  <svg class="sparkle-icon" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/>
+                  </svg>
+                  <select id="modelSelect" class="inline-select" aria-label="Модель">
+                    <option value="">Загрузка...</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="composer-toolbar-right">
+                <div class="inline-select-wrap subtle" title="Режим ассистента">
+                  <select id="presetSelect" class="inline-select compact" aria-label="Режим">
+                    <option value="sport">Sport AI</option>
+                    <option value="general">Обычный</option>
+                    <option value="coder">Код</option>
+                    <option value="custom">Свой</option>
+                  </select>
+                </div>
+
+                <button id="sendBtn" class="send-btn" title="Отправить" aria-label="Отправить">
+                  <svg id="sendIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="5" y1="12" x2="19" y2="12"/>
+                    <polyline points="12 5 19 12 12 19"/>
+                  </svg>
+                  <svg id="stopIcon" class="hidden" viewBox="0 0 24 24" fill="currentColor">
+                    <rect x="7" y="7" width="10" height="10" rx="1.8"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -186,20 +186,20 @@
   <div id="settingsModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="modal">
       <div class="modal-header">
-        <h2 id="settingsTitle">Настройки Sport AI</h2>
-        <button id="closeSettingsBtn" class="icon-btn" aria-label="Закрыть настройки">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        <h2 id="settingsTitle">Настройки</h2>
+        <button id="closeSettingsBtn" class="icon-btn" aria-label="Закрыть">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </div>
 
       <div class="modal-body">
         <div class="field-group">
-          <label for="apiUrlInput">Адрес сервера LM Studio (OpenAI API URL)</label>
+          <label for="apiUrlInput">Адрес сервера LM Studio</label>
           <div class="input-row">
             <input id="apiUrlInput" type="url" placeholder="http://localhost:1234/v1" />
-            <button id="testConnectionBtn" class="btn-sm">Проверить</button>
+            <button id="testConnectionBtn" class="btn-outline">Проверить</button>
           </div>
-          <div id="connectionTestResult" class="field-hint">По умолчанию: <code>http://localhost:1234/v1</code>. Для доступа с телефона или если браузер блокирует HTTP с HTTPS-сайта — вставь сюда HTTPS-ссылку туннеля (например, <code>https://...trycloudflare.com/v1</code>).</div>
+          <div id="connectionTestResult" class="field-hint">По умолчанию <code>http://localhost:1234/v1</code>. Для доступа с телефона укажи HTTPS-туннель (например, <code>https://xxx.trycloudflare.com/v1</code>).</div>
         </div>
 
         <div class="field-group">
@@ -208,15 +208,8 @@
         </div>
 
         <div class="field-group">
-          <div class="label-row">
-            <label for="systemPromptInput">Системный промпт</label>
-            <div class="preset-chips">
-              <button type="button" class="chip" data-preset="sport">Sport AI</button>
-              <button type="button" class="chip" data-preset="general">Универсальный</button>
-              <button type="button" class="chip" data-preset="coder">Кодер</button>
-            </div>
-          </div>
-          <textarea id="systemPromptInput" rows="3" placeholder="Опиши роль и стиль общения ИИ..."></textarea>
+          <label for="systemPromptInput">Системный промпт</label>
+          <textarea id="systemPromptInput" rows="3" placeholder="Инструкция для модели..."></textarea>
         </div>
 
         <div class="sliders-grid">
@@ -230,7 +223,7 @@
 
           <div class="field-group">
             <div class="label-row">
-              <label for="maxTokensInput">Макс. токенов ответа</label>
+              <label for="maxTokensInput">Макс. токенов</label>
               <span id="maxTokensHint" class="mono-val">4096</span>
             </div>
             <input id="maxTokensInput" type="range" min="256" max="16384" step="256" value="4096" />
@@ -238,23 +231,22 @@
         </div>
 
         <details class="setup-guide">
-          <summary>Как подключить LM Studio к этому сайту?</summary>
+          <summary>Как подключить LM Studio</summary>
           <ol>
-            <li>Открой <strong>LM Studio</strong> → вкладка <strong>Developer (Local Server)</strong>.</li>
-            <li>Загрузи нужную модель и включи тумблер <strong>Enable CORS</strong> в настройках сервера.</li>
-            <li>Нажми <strong>Start Server</strong> (порт <code>1234</code>).</li>
-            <li>Если браузер (Chrome/Edge) блокирует запрос с <code>https://*.github.io</code> на <code>http://localhost:1234</code>, запусти в PowerShell бесплатный HTTPS-туннель:
+            <li>Открой <strong>LM Studio</strong> → <strong>Local Server</strong>.</li>
+            <li>Нажми <strong>Server Settings</strong> и включи <strong>Enable CORS</strong>.</li>
+            <li>Переключи сервер в <strong>Running</strong> и загрузи модель через <strong>+ Load Model</strong>.</li>
+            <li>Для доступа с другого устройства запусти:
               <pre><code>cloudflared tunnel --url http://localhost:1234</code></pre>
-              и вставь выданную ссылку вида <code>https://xxx.trycloudflare.com/v1</code> в поле выше.
             </li>
           </ol>
         </details>
       </div>
 
       <div class="modal-footer">
-        <button id="clearAllChatsBtn" class="btn-danger-ghost">Очистить все чаты</button>
+        <button id="clearAllChatsBtn" class="btn-danger-text">Очистить историю</button>
         <div class="modal-footer-right">
-          <button id="cancelSettingsBtn" class="btn-secondary">Отмена</button>
+          <button id="cancelSettingsBtn" class="btn-outline">Отмена</button>
           <button id="saveSettingsBtn" class="btn-primary">Сохранить</button>
         </div>
       </div>
