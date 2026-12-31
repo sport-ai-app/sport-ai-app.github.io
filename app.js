@@ -9,34 +9,39 @@
 
   const SYSTEM_PRESETS = {
     sport:
-      'Ты — Sport AI, умный и дружелюбный локальный ассистент. Отвечай на русском языке чётко, структурированно и по делу. Ты особенно силён в спорте, тренировках, восстановлении, питании, но также отлично помогаешь с программированием и любыми повседневными вопросами.',
+      'Ты — Sport AI, умный и лаконичный локальный ассистент. Отвечай на русском языке чётко, по делу и без лишней воды.',
     general:
-      'Ты — полезный, умный и лаконичный ИИ-ассистент Sport AI. Отвечай на русском языке, если пользователь не просит другой язык.',
+      'Ты — полезный и точный ИИ-ассистент. Отвечай на русском языке, если пользователь не просит другой язык.',
     coder:
-      'Ты — опытный инженер-программист Sport AI. Пиши чистый, рабочий код с понятными краткими объяснениями на русском языке.'
+      'Ты — опытный инженер-программист. Пиши чистый рабочий код с краткими понятными пояснениями на русском языке.'
   };
 
   const DEFAULT_SETTINGS = {
     apiUrl: 'http://localhost:1234/v1',
     apiKey: 'lm-studio',
     model: '',
+    preset: 'sport',
     systemPrompt: SYSTEM_PRESETS.sport,
     temperature: 0.7,
     maxTokens: 4096
   };
 
-  // DOM references
   const $ = (id) => document.getElementById(id);
   const el = {
+    appShell: document.querySelector('.app-shell'),
     sidebar: $('sidebar'),
     sidebarBackdrop: $('sidebarBackdrop'),
     openSidebarBtn: $('openSidebarBtn'),
     closeSidebarBtn: $('closeSidebarBtn'),
+    toggleSidebarDesktopBtn: $('toggleSidebarDesktopBtn'),
     newChatBtn: $('newChatBtn'),
+    quickRefreshBtn: $('quickRefreshBtn'),
     chatList: $('chatList'),
+    chatCountLabel: $('chatCountLabel'),
+    chatHeaderTitle: $('chatHeaderTitle'),
     openSettingsBtn: $('openSettingsBtn'),
     modelSelect: $('modelSelect'),
-    refreshModelsBtn: $('refreshModelsBtn'),
+    presetSelect: $('presetSelect'),
     statusPill: $('statusPill'),
     statusText: $('statusText'),
     exportChatBtn: $('exportChatBtn'),
@@ -70,7 +75,6 @@
     connectionTestResult: $('connectionTestResult')
   };
 
-  // State
   let settings = loadSettings();
   let chats = loadChats();
   let activeChatId = localStorage.getItem(STORAGE_KEYS.ACTIVE_CHAT) || null;
@@ -78,17 +82,12 @@
   let isConnected = false;
   let isStreaming = false;
   let abortController = null;
-  let pendingImages = []; // [{ dataUrl, name }]
+  let pendingImages = [];
 
-  // Configure Marked
   if (window.marked) {
-    marked.setOptions({
-      gfm: true,
-      breaks: true
-    });
+    marked.setOptions({ gfm: true, breaks: true });
   }
 
-  // Persistence helpers
   function loadSettings() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.SETTINGS) || '{}');
@@ -120,19 +119,15 @@
         localStorage.removeItem(STORAGE_KEYS.ACTIVE_CHAT);
       }
     } catch (err) {
-      console.warn('Could not persist chats (storage full?):', err);
+      console.warn('Storage write failed:', err);
     }
   }
 
   function normalizeBaseUrl(url) {
     let cleaned = (url || '').trim().replace(/\/+$/, '');
     if (!cleaned) return DEFAULT_SETTINGS.apiUrl;
-    if (!/^https?:\/\//i.test(cleaned)) {
-      cleaned = 'http://' + cleaned;
-    }
-    if (!/\/v1$/i.test(cleaned)) {
-      cleaned += '/v1';
-    }
+    if (!/^https?:\/\//i.test(cleaned)) cleaned = 'http://' + cleaned;
+    if (!/\/v1$/i.test(cleaned)) cleaned += '/v1';
     return cleaned;
   }
 
@@ -144,16 +139,41 @@
     return headers;
   }
 
-  // Chat management
+  function formatRelativeShort(ts) {
+    if (!ts) return '';
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return 'now';
+    const min = Math.floor(diffSec / 60);
+    if (min < 60) return `${min}m`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr}h`;
+    const days = Math.floor(hr / 24);
+    return `${days}d`;
+  }
+
+  function formatRelativeAgo(ts) {
+    if (!ts) return '';
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return 'только что';
+    const min = Math.floor(diffSec / 60);
+    if (min < 60) return `${min}m ago`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr}h ago`;
+    return `${Math.floor(hr / 24)}d ago`;
+  }
+
+  // Chats
   function getActiveChat() {
     return chats.find((c) => c.id === activeChatId) || null;
   }
 
-  function createChat(initialTitle = 'Новый чат') {
+  function createChat(initialTitle = 'Новый разговор') {
+    const now = Date.now();
     const chat = {
-      id: 'chat_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+      id: 'chat_' + now + '_' + Math.random().toString(36).slice(2, 7),
       title: initialTitle,
-      createdAt: Date.now(),
+      createdAt: now,
+      updatedAt: now,
       messages: []
     };
     chats.unshift(chat);
@@ -176,10 +196,12 @@
 
   function renderChatList() {
     el.chatList.innerHTML = '';
+    el.chatCountLabel.textContent = chats.length ? String(chats.length) : '';
+
     if (!chats.length) {
       const empty = document.createElement('div');
-      empty.style.cssText = 'padding: 12px 8px; font-size: 13px; color: var(--text-muted);';
-      empty.textContent = 'Пока нет диалогов';
+      empty.style.cssText = 'padding: 8px 10px; font-size: 12.5px; color: var(--text-muted);';
+      empty.textContent = 'Нет разговоров';
       el.chatList.appendChild(empty);
       return;
     }
@@ -193,11 +215,15 @@
       title.className = 'chat-item-title';
       title.textContent = chat.title || 'Без названия';
 
+      const time = document.createElement('span');
+      time.className = 'chat-item-time';
+      time.textContent = formatRelativeShort(chat.updatedAt || chat.createdAt);
+
       const delBtn = document.createElement('button');
       delBtn.className = 'chat-item-del';
-      delBtn.title = 'Удалить чат';
-      delBtn.setAttribute('aria-label', 'Удалить чат');
-      delBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>';
+      delBtn.title = 'Удалить';
+      delBtn.setAttribute('aria-label', 'Удалить');
+      delBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
 
       delBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -210,15 +236,15 @@
         saveChats();
         renderChatList();
         renderMessages();
-        closeSidebar();
+        closeMobileSidebar();
       });
 
-      item.append(title, delBtn);
+      item.append(title, time, delBtn);
       el.chatList.appendChild(item);
     }
   }
 
-  // Markdown & Thinking parser
+  // Markdown + Thinking
   function splitThinking(rawText, separateReasoning = '') {
     let think = separateReasoning || '';
     let answer = rawText || '';
@@ -231,6 +257,14 @@
       answer = answer.replace(thinkRegex, '').trimStart();
     }
     return { think: think.trim(), answer };
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   function renderMarkdown(mdText) {
@@ -247,7 +281,7 @@
     tpl.content.querySelectorAll('pre > code').forEach((codeEl) => {
       const pre = codeEl.parentElement;
       const langClass = Array.from(codeEl.classList).find((c) => c.startsWith('language-'));
-      const lang = langClass ? langClass.replace('language-', '') : 'code';
+      const lang = langClass ? langClass.replace('language-', '') : 'text';
 
       if (window.hljs) {
         try {
@@ -263,7 +297,7 @@
       wrapper.className = 'code-block-wrapper';
       const header = document.createElement('div');
       header.className = 'code-block-header';
-      header.innerHTML = `<span>${escapeHtml(lang)}</span><button type="button" class="copy-code-btn">Копировать</button>`;
+      header.innerHTML = `<span>${escapeHtml(lang)}</span><button type="button" class="copy-code-btn" title="Копировать">Копировать</button>`;
 
       pre.parentNode.insertBefore(wrapper, pre);
       wrapper.append(header, pre);
@@ -272,18 +306,11 @@
     return tpl.innerHTML;
   }
 
-  function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
-  // Message rendering
+  // Messages rendering
   function renderMessages() {
     const chat = getActiveChat();
     el.messagesList.innerHTML = '';
+    el.chatHeaderTitle.textContent = chat ? chat.title : 'Новый разговор';
 
     if (!chat || !chat.messages.length) {
       el.welcomeScreen.classList.remove('hidden');
@@ -303,11 +330,8 @@
     row.dataset.index = index;
 
     if (msg.role === 'user') {
-      const body = document.createElement('div');
-      body.className = 'msg-body';
-
-      const bubble = document.createElement('div');
-      bubble.className = 'msg-bubble-user';
+      const wrap = document.createElement('div');
+      wrap.className = 'msg-user-wrap';
 
       if (msg.images && msg.images.length) {
         const imgs = document.createElement('div');
@@ -315,34 +339,27 @@
         msg.images.forEach((src) => {
           const img = document.createElement('img');
           img.src = src;
-          img.alt = 'Прикреплённое изображение';
+          img.alt = 'Изображение';
           imgs.appendChild(img);
         });
-        bubble.appendChild(imgs);
+        wrap.appendChild(imgs);
       }
 
       if (msg.content) {
-        const textNode = document.createElement('div');
-        textNode.textContent = msg.content;
-        bubble.appendChild(textNode);
+        const bubble = document.createElement('div');
+        bubble.className = 'msg-bubble-user';
+        bubble.textContent = msg.content;
+        wrap.appendChild(bubble);
       }
 
-      body.appendChild(bubble);
-      row.appendChild(body);
+      row.appendChild(wrap);
       return row;
     }
 
-    // Assistant message
-    const avatar = document.createElement('div');
-    avatar.className = 'msg-avatar';
-    avatar.innerHTML = '<svg viewBox="0 0 24 24" fill="none"><path d="M13.5 3L5.5 13.5H12L10.5 21L18.5 10.5H12L13.5 3Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>';
-
     const body = document.createElement('div');
-    body.className = 'msg-body';
-
+    body.className = 'msg-assistant-body';
     updateAssistantBody(body, msg, false);
-
-    row.append(avatar, body);
+    row.appendChild(body);
     return row;
   }
 
@@ -383,7 +400,7 @@
     if (answer) {
       contentDiv.innerHTML = renderMarkdown(answer);
     } else if (streamingNow && !think) {
-      contentDiv.innerHTML = '<span style="color: var(--text-muted)">Думаю...</span>';
+      contentDiv.innerHTML = '<span style="color: var(--text-muted)">Печатает...</span>';
     }
 
     if (streamingNow) {
@@ -395,45 +412,48 @@
     bodyEl.appendChild(contentDiv);
 
     if (!streamingNow && (answer || think)) {
-      const actions = document.createElement('div');
-      actions.className = 'msg-actions';
+      const footer = document.createElement('div');
+      footer.className = 'msg-footer';
 
       const copyBtn = document.createElement('button');
-      copyBtn.className = 'msg-action-btn';
-      copyBtn.textContent = 'Копировать';
+      copyBtn.className = 'msg-icon-btn';
+      copyBtn.title = 'Копировать';
+      copyBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
       copyBtn.addEventListener('click', () => {
         navigator.clipboard.writeText(answer || msg.content || '').then(() => {
-          copyBtn.textContent = 'Скопировано!';
-          setTimeout(() => (copyBtn.textContent = 'Копировать'), 1500);
+          copyBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+          setTimeout(() => {
+            copyBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+          }, 1400);
         });
       });
 
       const regenBtn = document.createElement('button');
-      regenBtn.className = 'msg-action-btn';
-      regenBtn.textContent = 'Повторить';
+      regenBtn.className = 'msg-icon-btn';
+      regenBtn.title = 'Повторить ответ';
+      regenBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>';
       regenBtn.addEventListener('click', () => regenerateLastResponse());
 
-      actions.append(copyBtn, regenBtn);
+      footer.append(copyBtn, regenBtn);
 
-      if (msg.model) {
-        const tag = document.createElement('span');
-        tag.className = 'msg-meta-tag';
-        tag.textContent = msg.model;
-        actions.appendChild(tag);
+      if (msg.timestamp) {
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'msg-time';
+        timeSpan.textContent = formatRelativeAgo(msg.timestamp);
+        footer.appendChild(timeSpan);
       }
 
-      bodyEl.appendChild(actions);
+      bodyEl.appendChild(footer);
     }
   }
 
-  // Delegate copy-code clicks
   el.messagesList.addEventListener('click', (e) => {
     const btn = e.target.closest('.copy-code-btn');
     if (!btn) return;
     const code = btn.closest('.code-block-wrapper')?.querySelector('pre code')?.textContent || '';
     navigator.clipboard.writeText(code).then(() => {
-      btn.textContent = 'Готово!';
-      setTimeout(() => (btn.textContent = 'Копировать'), 1500);
+      btn.textContent = 'Скопировано';
+      setTimeout(() => (btn.textContent = 'Копировать'), 1400);
     });
   });
 
@@ -447,10 +467,10 @@
     }
   }
 
-  // LM Studio API connection & model list
+  // Models & LM Studio status
   async function fetchModels(silent = false) {
     const baseUrl = normalizeBaseUrl(settings.apiUrl);
-    if (!silent) el.refreshModelsBtn.classList.add('spinning');
+    if (!silent) el.quickRefreshBtn.classList.add('spinning');
 
     try {
       const controller = new AbortController();
@@ -472,37 +492,27 @@
       return { ok: true, count: models.length };
     } catch (err) {
       isConnected = false;
-      updateConnectionUI(false, err);
+      updateConnectionUI(false);
       populateModelSelect();
       return { ok: false, error: err };
     } finally {
-      el.refreshModelsBtn.classList.remove('spinning');
+      el.quickRefreshBtn.classList.remove('spinning');
     }
   }
 
-  function updateConnectionUI(connected, err) {
+  function updateConnectionUI(connected) {
     if (connected) {
       el.statusPill.classList.remove('disconnected');
       el.statusPill.classList.add('connected');
-      el.statusText.textContent = models.length ? 'Подключено' : 'Сервер онлайн';
+      el.statusText.textContent = models.length ? 'Подключено' : 'Нет модели';
       el.offlineBanner.classList.add('hidden');
     } else {
       el.statusPill.classList.remove('connected');
       el.statusPill.classList.add('disconnected');
       el.statusText.textContent = 'Нет связи';
       el.offlineBanner.classList.remove('hidden');
-
-      const isHttpsToLocalHttp =
-        window.location.protocol === 'https:' &&
-        /^http:\/\//i.test(normalizeBaseUrl(settings.apiUrl));
-
-      if (isHttpsToLocalHttp) {
-        el.offlineBannerHint.textContent =
-          'Включи сервер + CORS в LM Studio. Если браузер блокирует HTTP с HTTPS-сайта — используй бесплатный HTTPS-туннель (см. Настройки).';
-      } else {
-        el.offlineBannerHint.textContent =
-          'Запусти Local Server в LM Studio (порт 1234) и включи CORS в его настройках.';
-      }
+      el.offlineBannerHint.textContent =
+        'LM Studio не отвечает. Запусти Local Server с включённым Enable CORS.';
     }
   }
 
@@ -513,7 +523,7 @@
       opt.value = settings.model || '';
       opt.textContent = isConnected
         ? 'Загрузи модель в LM Studio'
-        : settings.model || 'Нет подключённых моделей';
+        : settings.model || 'Нет модели';
       el.modelSelect.appendChild(opt);
       return;
     }
@@ -534,7 +544,7 @@
     }
   }
 
-  // Send & Stream message
+  // Messaging & Streaming
   async function sendMessage(overrideText = null) {
     if (isStreaming) {
       stopStreaming();
@@ -552,10 +562,12 @@
       chat.title = makeChatTitle(text || 'Изображение');
     }
 
+    chat.updatedAt = Date.now();
     chat.messages.push({
       role: 'user',
       content: text,
-      images
+      images,
+      timestamp: Date.now()
     });
 
     if (overrideText === null) {
@@ -593,21 +605,20 @@
       role: 'assistant',
       content: '',
       reasoning: '',
-      model: chosenModel
+      model: chosenModel,
+      timestamp: Date.now()
     };
     chat.messages.push(assistantMsg);
 
-    const msgIndex = chat.messages.length - 1;
-    const row = createMessageNode(assistantMsg, msgIndex);
+    const row = createMessageNode(assistantMsg, chat.messages.length - 1);
     el.messagesList.appendChild(row);
-    const bodyEl = row.querySelector('.msg-body');
+    const bodyEl = row.querySelector('.msg-assistant-body');
     updateAssistantBody(bodyEl, assistantMsg, true);
     scrollToBottom(true);
 
     setStreamingState(true);
     abortController = new AbortController();
 
-    // Build OpenAI messages array
     const apiMessages = [];
     if (settings.systemPrompt && settings.systemPrompt.trim()) {
       apiMessages.push({ role: 'system', content: settings.systemPrompt.trim() });
@@ -693,9 +704,7 @@
             if (parsed.model && !assistantMsg.model) {
               assistantMsg.model = parsed.model;
             }
-          } catch {
-            // ignore incomplete JSON chunks
-          }
+          } catch {}
         }
 
         const now = performance.now();
@@ -708,21 +717,24 @@
     } catch (err) {
       if (err.name === 'AbortError') {
         if (!assistantMsg.content && !assistantMsg.reasoning) {
-          assistantMsg.content = '_Генерация остановлена._';
+          assistantMsg.content = '_Остановлено._';
         }
       } else {
         assistantMsg.error =
           err.message && err.message !== 'Failed to fetch'
             ? err.message
-            : 'Не удалось связаться с LM Studio. Проверь, что сервер запущен, включён CORS, а в настройках указан правильный адрес.';
+            : 'Не удалось связаться с LM Studio. Проверь, что сервер запущен и включён Enable CORS.';
         isConnected = false;
-        updateConnectionUI(false, err);
+        updateConnectionUI(false);
       }
     } finally {
+      assistantMsg.timestamp = Date.now();
+      chat.updatedAt = Date.now();
       setStreamingState(false);
       abortController = null;
       updateAssistantBody(bodyEl, assistantMsg, false);
       saveChats();
+      renderChatList();
       scrollToBottom(false);
     }
   }
@@ -736,7 +748,7 @@
     el.sendBtn.classList.toggle('streaming', active);
     el.sendIcon.classList.toggle('hidden', active);
     el.stopIcon.classList.toggle('hidden', !active);
-    el.sendBtn.title = active ? 'Остановить генерацию' : 'Отправить';
+    el.sendBtn.title = active ? 'Остановить' : 'Отправить';
     updateSendBtnDisabled();
   }
 
@@ -750,10 +762,10 @@
 
   function makeChatTitle(text) {
     const clean = text.replace(/\s+/g, ' ').trim();
-    return clean.length > 42 ? clean.slice(0, 42) + '…' : clean;
+    return clean.length > 36 ? clean.slice(0, 36) + '…' : clean;
   }
 
-  // Image attachments
+  // Attachments
   function handleFiles(fileList) {
     Array.from(fileList || []).forEach((file) => {
       if (!file.type.startsWith('image/')) return;
@@ -787,20 +799,23 @@
     });
   }
 
-  // Textarea auto-resize
   function autoResizeTextarea() {
     el.messageInput.style.height = 'auto';
-    el.messageInput.style.height = Math.min(el.messageInput.scrollHeight, 200) + 'px';
+    el.messageInput.style.height = Math.min(el.messageInput.scrollHeight, 180) + 'px';
     updateSendBtnDisabled();
   }
 
-  // Sidebar mobile toggle
-  function openSidebar() {
-    el.sidebar.classList.add('open');
-    el.sidebarBackdrop.classList.add('visible');
+  // Sidebar controls
+  function openMobileSidebar() {
+    if (window.innerWidth <= 820) {
+      el.sidebar.classList.add('open');
+      el.sidebarBackdrop.classList.add('visible');
+    } else {
+      el.appShell.classList.remove('sidebar-collapsed');
+    }
   }
 
-  function closeSidebar() {
+  function closeMobileSidebar() {
     el.sidebar.classList.remove('open');
     el.sidebarBackdrop.classList.remove('visible');
   }
@@ -816,7 +831,7 @@
     el.maxTokensHint.textContent = settings.maxTokens;
     el.connectionTestResult.className = 'field-hint';
     el.connectionTestResult.innerHTML =
-      'По умолчанию: <code>http://localhost:1234/v1</code>. Для доступа с телефона или через HTTPS вставь адрес туннеля.';
+      'По умолчанию <code>http://localhost:1234/v1</code>. Для доступа с телефона укажи HTTPS-туннель.';
     el.settingsModal.classList.remove('hidden');
   }
 
@@ -824,28 +839,36 @@
     el.settingsModal.classList.add('hidden');
   }
 
-  // Export current chat to Markdown
+  function syncPresetDropdown() {
+    const matchKey = Object.keys(SYSTEM_PRESETS).find(
+      (k) => SYSTEM_PRESETS[k].trim() === (settings.systemPrompt || '').trim()
+    );
+    el.presetSelect.value = matchKey || 'custom';
+  }
+
   function exportCurrentChat() {
     const chat = getActiveChat();
     if (!chat || !chat.messages.length) return;
     const lines = [`# ${chat.title}\n`];
     chat.messages.forEach((m) => {
-      const label = m.role === 'user' ? '## Пользователь' : '## Sport AI';
-      lines.push(`${label}\n\n${m.content || ''}\n`);
+      lines.push(`${m.role === 'user' ? '## Вы' : '## Sport AI'}\n\n${m.content || ''}\n`);
     });
     const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${(chat.title || 'sport-ai-chat').replace(/[^\wа-яА-ЯёЁ-]+/g, '_')}.md`;
+    a.download = `${(chat.title || 'sport-ai').replace(/[^\wа-яА-ЯёЁ-]+/g, '_')}.md`;
     a.click();
     URL.revokeObjectURL(url);
   }
 
-  // Wire events
-  el.openSidebarBtn.addEventListener('click', openSidebar);
-  el.closeSidebarBtn.addEventListener('click', closeSidebar);
-  el.sidebarBackdrop.addEventListener('click', closeSidebar);
+  // Events
+  el.openSidebarBtn.addEventListener('click', openMobileSidebar);
+  el.closeSidebarBtn.addEventListener('click', closeMobileSidebar);
+  el.sidebarBackdrop.addEventListener('click', closeMobileSidebar);
+  el.toggleSidebarDesktopBtn.addEventListener('click', () => {
+    el.appShell.classList.toggle('sidebar-collapsed');
+  });
 
   el.newChatBtn.addEventListener('click', () => {
     if (isStreaming) stopStreaming();
@@ -854,18 +877,30 @@
     renderChatList();
     renderMessages();
     el.messageInput.focus();
-    closeSidebar();
+    closeMobileSidebar();
   });
+
+  el.quickRefreshBtn.addEventListener('click', () => fetchModels(false));
 
   el.modelSelect.addEventListener('change', () => {
     settings.model = el.modelSelect.value;
     saveSettings();
   });
 
-  el.refreshModelsBtn.addEventListener('click', () => fetchModels(false));
+  el.presetSelect.addEventListener('change', () => {
+    const key = el.presetSelect.value;
+    if (SYSTEM_PRESETS[key]) {
+      settings.preset = key;
+      settings.systemPrompt = SYSTEM_PRESETS[key];
+      saveSettings();
+    } else if (key === 'custom') {
+      openSettings();
+    }
+  });
+
   el.statusPill.addEventListener('click', openSettings);
   el.openSettingsBtn.addEventListener('click', () => {
-    closeSidebar();
+    closeMobileSidebar();
     openSettings();
   });
   el.bannerRetryBtn.addEventListener('click', () => fetchModels(false));
@@ -885,6 +920,7 @@
       sendMessage();
     }
   });
+
   el.messageInput.addEventListener('paste', (e) => {
     const items = e.clipboardData?.items;
     if (!items) return;
@@ -898,36 +934,24 @@
     if (files.length) handleFiles(files);
   });
 
-  // Drag & drop images onto the composer
-  const composerBox = el.messageInput.closest('.composer-box');
-  if (composerBox) {
-    composerBox.addEventListener('dragover', (e) => {
+  const composerCard = el.messageInput.closest('.composer-card');
+  if (composerCard) {
+    composerCard.addEventListener('dragover', (e) => {
       e.preventDefault();
-      composerBox.style.borderColor = 'var(--accent)';
+      composerCard.style.borderColor = 'var(--accent)';
     });
-    composerBox.addEventListener('dragleave', () => {
-      composerBox.style.borderColor = '';
+    composerCard.addEventListener('dragleave', () => {
+      composerCard.style.borderColor = '';
     });
-    composerBox.addEventListener('drop', (e) => {
+    composerCard.addEventListener('drop', (e) => {
       e.preventDefault();
-      composerBox.style.borderColor = '';
-      if (e.dataTransfer?.files?.length) {
-        handleFiles(e.dataTransfer.files);
-      }
+      composerCard.style.borderColor = '';
+      if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files);
     });
   }
 
   el.sendBtn.addEventListener('click', () => sendMessage());
 
-  // Prompt cards
-  document.querySelectorAll('.prompt-card').forEach((card) => {
-    card.addEventListener('click', () => {
-      const prompt = card.dataset.prompt;
-      if (prompt) sendMessage(prompt);
-    });
-  });
-
-  // Settings modal events
   el.closeSettingsBtn.addEventListener('click', closeSettings);
   el.cancelSettingsBtn.addEventListener('click', closeSettings);
   el.settingsModal.addEventListener('click', (e) => {
@@ -942,15 +966,6 @@
     el.maxTokensHint.textContent = el.maxTokensInput.value;
   });
 
-  document.querySelectorAll('.preset-chips .chip').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      const key = chip.dataset.preset;
-      if (SYSTEM_PRESETS[key]) {
-        el.systemPromptInput.value = SYSTEM_PRESETS[key];
-      }
-    });
-  });
-
   el.testConnectionBtn.addEventListener('click', async () => {
     const prevUrl = settings.apiUrl;
     const prevKey = settings.apiKey;
@@ -958,16 +973,15 @@
     settings.apiKey = el.apiKeyInput.value.trim();
 
     el.connectionTestResult.className = 'field-hint';
-    el.connectionTestResult.textContent = 'Проверяю подключение...';
+    el.connectionTestResult.textContent = 'Проверяю...';
 
     const res = await fetchModels(true);
     if (res.ok) {
       el.connectionTestResult.className = 'field-hint ok';
-      el.connectionTestResult.textContent = `Успешно! Найдено моделей: ${res.count}.`;
+      el.connectionTestResult.textContent = `Подключено. Найдено моделей: ${res.count}.`;
     } else {
       el.connectionTestResult.className = 'field-hint err';
-      el.connectionTestResult.textContent =
-        'Не удалось подключиться. Проверь, что LM Studio сервер запущен с CORS, или используй HTTPS-туннель.';
+      el.connectionTestResult.textContent = 'Нет ответа. Проверь Local Server и Enable CORS в LM Studio.';
       settings.apiUrl = prevUrl;
       settings.apiKey = prevKey;
     }
@@ -980,12 +994,13 @@
     settings.temperature = Number(el.tempRange.value);
     settings.maxTokens = Number(el.maxTokensInput.value);
     saveSettings();
+    syncPresetDropdown();
     closeSettings();
     fetchModels(false);
   });
 
   el.clearAllChatsBtn.addEventListener('click', () => {
-    if (!confirm('Удалить всю историю чатов в этом браузере?')) return;
+    if (!confirm('Удалить всю историю разговоров?')) return;
     chats = [];
     activeChatId = null;
     saveChats();
@@ -995,6 +1010,7 @@
   });
 
   // Init
+  syncPresetDropdown();
   renderChatList();
   renderMessages();
   updateSendBtnDisabled();
