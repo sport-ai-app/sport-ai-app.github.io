@@ -23,8 +23,13 @@
     preset: 'sport',
     systemPrompt: SYSTEM_PRESETS.sport,
     temperature: 0.7,
-    maxTokens: 4096
+    maxTokens: 4096,
+    webSearchEnabled: false,
+    searchProvider: 'auto',
+    tavilyApiKey: ''
   };
+
+  const SEARCH_BRIDGE_URL = 'http://localhost:1235';
 
   const $ = (id) => document.getElementById(id);
   const el = {
@@ -41,6 +46,7 @@
     chatHeaderTitle: $('chatHeaderTitle'),
     openSettingsBtn: $('openSettingsBtn'),
     modelSelect: $('modelSelect'),
+    webSearchToggle: $('webSearchToggle'),
     presetSelect: $('presetSelect'),
     statusPill: $('statusPill'),
     statusText: $('statusText'),
@@ -67,6 +73,9 @@
     apiUrlInput: $('apiUrlInput'),
     apiKeyInput: $('apiKeyInput'),
     systemPromptInput: $('systemPromptInput'),
+    searchProviderSelect: $('searchProviderSelect'),
+    tavilyKeyInput: $('tavilyKeyInput'),
+    searchBridgeStatus: $('searchBridgeStatus'),
     tempRange: $('tempRange'),
     tempValue: $('tempValue'),
     maxTokensInput: $('maxTokensInput'),
@@ -366,6 +375,36 @@
   function updateAssistantBody(bodyEl, msg, streamingNow) {
     bodyEl.innerHTML = '';
 
+    if (msg.searching) {
+      const line = document.createElement('div');
+      line.className = 'search-status-line';
+      line.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></svg><span>${escapeHtml(msg.searching)}</span>`;
+      bodyEl.appendChild(line);
+      return;
+    }
+
+    if (msg.sources && msg.sources.length) {
+      const bar = document.createElement('div');
+      bar.className = 'sources-bar';
+      msg.sources.forEach((src) => {
+        const a = document.createElement('a');
+        a.className = 'source-chip';
+        a.href = src.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.title = src.title || src.url;
+        let host = '';
+        try {
+          host = new URL(src.url).hostname.replace(/^www\./, '');
+        } catch {
+          host = src.title || 'link';
+        }
+        a.innerHTML = `<span class="source-chip-title">${escapeHtml(host)}</span>`;
+        bar.appendChild(a);
+      });
+      bodyEl.appendChild(bar);
+    }
+
     if (msg.error) {
       const err = document.createElement('div');
       err.className = 'error-card';
@@ -485,7 +524,9 @@
       const json = await res.json();
       const list = Array.isArray(json.data) ? json.data : [];
 
-      models = list.map((m) => m.id).filter(Boolean);
+      const allModels = list.map((m) => m.id).filter(Boolean);
+      const chatModels = allModels.filter((id) => !/embed/i.test(id));
+      models = chatModels.length ? chatModels : allModels;
       isConnected = true;
       updateConnectionUI(true);
       populateModelSelect();
@@ -597,6 +638,232 @@
     await streamAssistantReply(chat);
   }
 
+  // Web Search engine (Local Bridge / Tavily / Built-in Browser Search + URL reader)
+  async function checkSearchBridge() {
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 1200);
+      const res = await fetch(`${SEARCH_BRIDGE_URL}/health`, { signal: ctrl.signal });
+      clearTimeout(t);
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async function searchViaBridge(query, signal) {
+    const res = await fetch(
+      `${SEARCH_BRIDGE_URL}/search?q=${encodeURIComponent(query)}`,
+      { signal }
+    );
+    if (!res.ok) throw new Error(`Bridge HTTP ${res.status}`);
+    const data = await res.json();
+    return Array.isArray(data.results) ? data.results : [];
+  }
+
+  async function searchViaTavily(query, signal) {
+    if (!settings.tavilyApiKey || !settings.tavilyApiKey.trim()) return [];
+    const res = await fetch('https://api.tavily.com/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        api_key: settings.tavilyApiKey.trim(),
+        query,
+        max_results: 5,
+        search_depth: 'basic'
+      }),
+      signal
+    });
+    if (!res.ok) throw new Error(`Tavily HTTP ${res.status}`);
+    const data = await res.json();
+    return (data.results || []).map((r) => ({
+      title: r.title || r.url,
+      url: r.url,
+      snippet: (r.content || '').slice(0, 500)
+    }));
+  }
+
+  async function searchWikipediaBrowser(query, lang, signal) {
+    const searchUrl = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
+      query
+    )}&srlimit=3&utf8=1&format=json&origin=*`;
+    const res = await fetch(searchUrl, { signal });
+    if (!res.ok) return [];
+    const json = await res.json();
+    const hits = json?.query?.search || [];
+    if (!hits.length) return [];
+
+    const titles = hits.map((h) => h.title).join('|');
+    const extractUrl = `https://${lang}.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&exchars=550&titles=${encodeURIComponent(
+      titles
+    )}&format=json&origin=*`;
+    const extRes = await fetch(extractUrl, { signal });
+    const extJson = extRes.ok ? await extRes.json() : {};
+    const pages = Object.values(extJson?.query?.pages || {});
+
+    return hits.map((h) => {
+      const page = pages.find((p) => p.title === h.title);
+      const cleanSnippet = (page?.extract || h.snippet || '').replace(/<[^>]+>/g, '').trim();
+      return {
+        title: `${h.title} — Wikipedia`,
+        url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(h.title.replace(/ /g, '_'))}`,
+        snippet: cleanSnippet.slice(0, 550)
+      };
+    });
+  }
+
+  async function searchDuckDuckGoInstant(query, signal) {
+    const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(
+      query
+    )}&format=json&no_html=1&skip_disambig=1`;
+    const res = await fetch(url, { signal });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const out = [];
+    if (data.AbstractText && data.AbstractURL) {
+      out.push({
+        title: data.Heading || 'DuckDuckGo',
+        url: data.AbstractURL,
+        snippet: data.AbstractText
+      });
+    }
+    if (Array.isArray(data.RelatedTopics)) {
+      for (const item of data.RelatedTopics) {
+        if (item.Text && item.FirstURL) {
+          out.push({
+            title: item.Text.slice(0, 70),
+            url: item.FirstURL,
+            snippet: item.Text
+          });
+        }
+        if (out.length >= 3) break;
+      }
+    }
+    return out;
+  }
+
+  async function readUrlContent(targetUrl, bridgeAvailable, signal) {
+    try {
+      if (bridgeAvailable) {
+        const res = await fetch(
+          `${SEARCH_BRIDGE_URL}/read?url=${encodeURIComponent(targetUrl)}`,
+          { signal }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (data.text) {
+            return {
+              title: data.title || targetUrl,
+              url: targetUrl,
+              snippet: data.text.slice(0, 2200)
+            };
+          }
+        }
+      }
+      const jinaRes = await fetch(`https://r.jina.ai/${targetUrl}`, {
+        headers: { Accept: 'text/plain' },
+        signal
+      });
+      if (jinaRes.ok) {
+        const txt = await jinaRes.text();
+        return {
+          title: targetUrl,
+          url: targetUrl,
+          snippet: txt.slice(0, 2200)
+        };
+      }
+    } catch {}
+    return null;
+  }
+
+  async function performWebSearch(userQuery, signal) {
+    const urlsInQuery = userQuery.match(/https?:\/\/[^\s<>"']+/gi) || [];
+    const cleanQuery = userQuery.replace(/https?:\/\/[^\s<>"']+/gi, '').trim() || userQuery;
+    const mode = settings.searchProvider || 'auto';
+
+    let bridgeAvailable = false;
+    if (mode === 'auto' || mode === 'bridge') {
+      bridgeAvailable = await checkSearchBridge();
+    }
+
+    const results = [];
+    const seen = new Set();
+    const addResults = (arr) => {
+      for (const item of arr || []) {
+        if (!item || !item.url || seen.has(item.url)) continue;
+        seen.add(item.url);
+        results.push(item);
+      }
+    };
+
+    for (const u of urlsInQuery.slice(0, 2)) {
+      const page = await readUrlContent(u, bridgeAvailable, signal);
+      if (page) addResults([page]);
+    }
+
+    if (cleanQuery) {
+      let searched = false;
+
+      if ((mode === 'bridge' || mode === 'auto') && bridgeAvailable) {
+        try {
+          addResults(await searchViaBridge(cleanQuery, signal));
+          searched = results.length > 0;
+        } catch {}
+      }
+
+      if (!searched && (mode === 'tavily' || mode === 'auto') && settings.tavilyApiKey?.trim()) {
+        try {
+          addResults(await searchViaTavily(cleanQuery, signal));
+          searched = results.length > 0;
+        } catch {}
+      }
+
+      if (!searched || mode === 'builtin') {
+        const [wikiRu, ddg] = await Promise.allSettled([
+          searchWikipediaBrowser(cleanQuery, 'ru', signal),
+          searchDuckDuckGoInstant(cleanQuery, signal)
+        ]);
+        if (ddg.status === 'fulfilled') addResults(ddg.value);
+        if (wikiRu.status === 'fulfilled') addResults(wikiRu.value);
+
+        if (results.length < 2) {
+          try {
+            addResults(await searchWikipediaBrowser(cleanQuery, 'en', signal));
+          } catch {}
+        }
+      }
+    }
+
+    return {
+      results: results.slice(0, 6),
+      usedBridge: bridgeAvailable
+    };
+  }
+
+  function formatSearchContext(query, results) {
+    const today = new Date().toLocaleDateString('ru-RU', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
+    if (!results.length) {
+      return `Сегодня ${today}. Поиск в интернете по запросу «${query}» не вернул результатов. Ответь честно на основе своих знаний и предупреди, если нужны свежие данные.`;
+    }
+    const items = results
+      .map(
+        (r, i) =>
+          `[${i + 1}] ${r.title}\nURL: ${r.url}\nФрагмент: ${r.snippet || '—'}`
+      )
+      .join('\n\n');
+    return `Сегодня ${today}. Ниже актуальные результаты поиска в интернете по запросу пользователя. Используй их для точного ответа и при необходимости ссылайся на источники.\n\n${items}`;
+  }
+
+  function syncWebSearchToggleUI() {
+    const on = Boolean(settings.webSearchEnabled);
+    el.webSearchToggle.classList.toggle('active', on);
+    el.webSearchToggle.setAttribute('aria-pressed', String(on));
+  }
+
   async function streamAssistantReply(chat) {
     const baseUrl = normalizeBaseUrl(settings.apiUrl);
     const chosenModel = el.modelSelect.value || settings.model || (models[0] || '');
@@ -605,6 +872,8 @@
       role: 'assistant',
       content: '',
       reasoning: '',
+      sources: [],
+      searching: settings.webSearchEnabled ? 'Ищу в интернете...' : '',
       model: chosenModel,
       timestamp: Date.now()
     };
@@ -619,9 +888,35 @@
     setStreamingState(true);
     abortController = new AbortController();
 
+    let webContextNote = '';
+    const lastUserMsg = chat.messages[chat.messages.length - 2];
+    if (settings.webSearchEnabled && lastUserMsg && lastUserMsg.role === 'user' && lastUserMsg.content) {
+      try {
+        const searchRes = await performWebSearch(lastUserMsg.content, abortController.signal);
+        assistantMsg.sources = searchRes.results.map((r) => ({ title: r.title, url: r.url }));
+        webContextNote = formatSearchContext(lastUserMsg.content, searchRes.results);
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          assistantMsg.searching = '';
+          assistantMsg.content = '_Остановлено._';
+          setStreamingState(false);
+          abortController = null;
+          updateAssistantBody(bodyEl, assistantMsg, false);
+          saveChats();
+          return;
+        }
+      }
+    }
+
+    assistantMsg.searching = '';
+    updateAssistantBody(bodyEl, assistantMsg, true);
+
     const apiMessages = [];
     if (settings.systemPrompt && settings.systemPrompt.trim()) {
       apiMessages.push({ role: 'system', content: settings.systemPrompt.trim() });
+    }
+    if (webContextNote) {
+      apiMessages.push({ role: 'system', content: webContextNote });
     }
 
     for (let i = 0; i < chat.messages.length - 1; i++) {
@@ -826,6 +1121,13 @@
     el.apiUrlInput.value = settings.apiUrl;
     el.apiKeyInput.value = settings.apiKey;
     el.systemPromptInput.value = settings.systemPrompt;
+    el.searchProviderSelect.value = settings.searchProvider || 'auto';
+    el.tavilyKeyInput.value = settings.tavilyApiKey || '';
+    el.searchBridgeStatus.textContent = 'проверка...';
+    checkSearchBridge().then((online) => {
+      el.searchBridgeStatus.textContent = online ? 'мост онлайн' : 'мост выкл';
+      el.searchBridgeStatus.style.color = online ? 'var(--green)' : 'var(--text-muted)';
+    });
     el.tempRange.value = settings.temperature;
     el.tempValue.textContent = settings.temperature;
     el.maxTokensInput.value = settings.maxTokens;
@@ -886,6 +1188,12 @@
   el.modelSelect.addEventListener('change', () => {
     settings.model = el.modelSelect.value;
     saveSettings();
+  });
+
+  el.webSearchToggle.addEventListener('click', () => {
+    settings.webSearchEnabled = !settings.webSearchEnabled;
+    saveSettings();
+    syncWebSearchToggleUI();
   });
 
   el.presetSelect.addEventListener('change', () => {
@@ -992,6 +1300,8 @@
     settings.apiUrl = normalizeBaseUrl(el.apiUrlInput.value);
     settings.apiKey = el.apiKeyInput.value.trim();
     settings.systemPrompt = el.systemPromptInput.value.trim();
+    settings.searchProvider = el.searchProviderSelect.value || 'auto';
+    settings.tavilyApiKey = el.tavilyKeyInput.value.trim();
     settings.temperature = Number(el.tempRange.value);
     settings.maxTokens = Number(el.maxTokensInput.value);
     saveSettings();
@@ -1018,6 +1328,7 @@
 
   // Init
   syncPresetDropdown();
+  syncWebSearchToggleUI();
   renderChatList();
   renderMessages();
   updateSendBtnDisabled();
