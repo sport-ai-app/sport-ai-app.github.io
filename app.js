@@ -267,7 +267,7 @@
       .replace(/"/g, '&quot;');
   }
 
-  function renderMarkdown(mdText) {
+  function renderMarkdown(mdText, highlightCode = true) {
     if (!mdText) return '';
     if (!window.marked || !window.DOMPurify) {
       return escapeHtml(mdText).replace(/\n/g, '<br>');
@@ -283,7 +283,7 @@
       const langClass = Array.from(codeEl.classList).find((c) => c.startsWith('language-'));
       const lang = langClass ? langClass.replace('language-', '') : 'text';
 
-      if (window.hljs) {
+      if (highlightCode && window.hljs) {
         try {
           if (lang && hljs.getLanguage(lang)) {
             codeEl.innerHTML = hljs.highlight(codeEl.textContent, { language: lang }).value;
@@ -398,7 +398,7 @@
     contentDiv.className = 'msg-content';
 
     if (answer) {
-      contentDiv.innerHTML = renderMarkdown(answer);
+      contentDiv.innerHTML = renderMarkdown(answer, !streamingNow);
     } else if (streamingNow && !think) {
       contentDiv.innerHTML = '<span style="color: var(--text-muted)">Печатает...</span>';
     }
@@ -695,8 +695,9 @@
             const delta = parsed.choices?.[0]?.delta;
             if (!delta) continue;
 
-            if (delta.reasoning_content) {
-              assistantMsg.reasoning += delta.reasoning_content;
+            const reasoningChunk = delta.reasoning || delta.reasoning_content || '';
+            if (reasoningChunk) {
+              assistantMsg.reasoning += reasoningChunk;
             }
             if (delta.content) {
               assistantMsg.content += delta.content;
@@ -708,7 +709,7 @@
         }
 
         const now = performance.now();
-        if (now - lastRender > 45) {
+        if (now - lastRender > 75) {
           updateAssistantBody(bodyEl, assistantMsg, true);
           scrollToBottom(false);
           lastRender = now;
@@ -831,7 +832,7 @@
     el.maxTokensHint.textContent = settings.maxTokens;
     el.connectionTestResult.className = 'field-hint';
     el.connectionTestResult.innerHTML =
-      'По умолчанию <code>http://localhost:1234/v1</code>. Для доступа с телефона укажи HTTPS-туннель.';
+      'LM Studio: <code>http://localhost:1234/v1</code> · Ollama: <code>http://localhost:11434/v1</code>.';
     el.settingsModal.classList.remove('hidden');
   }
 
@@ -1007,6 +1008,12 @@
     renderChatList();
     renderMessages();
     closeSettings();
+  });
+
+  document.querySelectorAll('[data-server-url]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      el.apiUrlInput.value = btn.dataset.serverUrl;
+    });
   });
 
   // Init
