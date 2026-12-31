@@ -153,6 +153,15 @@
                     <option value="">Загрузка...</option>
                   </select>
                 </div>
+
+                <button id="webSearchToggle" type="button" class="web-toggle-btn" title="Поиск информации в интернете" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9"/>
+                    <path d="M3.6 9h16.8M3.6 15h16.8"/>
+                    <path d="M12 3a14.5 14.5 0 0 0 0 18 14.5 14.5 0 0 0 0-18"/>
+                  </svg>
+                  <span>Поиск</span>
+                </button>
               </div>
 
               <div class="composer-toolbar-right">
@@ -216,6 +225,25 @@
         <div class="field-group">
           <label for="systemPromptInput">Системный промпт</label>
           <textarea id="systemPromptInput" rows="3" placeholder="Инструкция для модели..."></textarea>
+        </div>
+
+        <div class="field-group">
+          <div class="label-row">
+            <label for="searchProviderSelect">Поиск в интернете (кнопка «Поиск»)</label>
+            <span id="searchBridgeStatus" class="mono-val"></span>
+          </div>
+          <select id="searchProviderSelect" class="modal-select">
+            <option value="auto">Авто (Локальный мост → Tavily → Встроенный)</option>
+            <option value="bridge">Локальный мост (localhost:1235 — без ключей)</option>
+            <option value="tavily">Tavily API (1000 запросов/мес бесплатно)</option>
+            <option value="builtin">Встроенный (Википедия + DuckDuckGo + ссылки)</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="tavilyKeyInput">Tavily API-ключ (необязательно, для поиска без локального скрипта)</label>
+          <input id="tavilyKeyInput" type="password" placeholder="tvly-... (бесплатно на app.tavily.com)" />
+          <div class="field-hint">Ключ хранится только в твоём браузере. Если запущен <code>start-search.bat</code> из папки проекта, ключ вообще не нужен.</div>
         </div>
 
         <div class="sliders-grid">
