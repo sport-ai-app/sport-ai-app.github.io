@@ -194,12 +194,18 @@
 
       <div class="modal-body">
         <div class="field-group">
-          <label for="apiUrlInput">Адрес сервера LM Studio</label>
+          <div class="label-row">
+            <label for="apiUrlInput">Адрес локального сервера</label>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="text-btn" data-server-url="http://localhost:1234/v1">LM Studio</button>
+              <button type="button" class="text-btn" data-server-url="http://localhost:11434/v1">Ollama</button>
+            </div>
+          </div>
           <div class="input-row">
             <input id="apiUrlInput" type="url" placeholder="http://localhost:1234/v1" />
             <button id="testConnectionBtn" class="btn-outline">Проверить</button>
           </div>
-          <div id="connectionTestResult" class="field-hint">По умолчанию <code>http://localhost:1234/v1</code>. Для доступа с телефона укажи HTTPS-туннель (например, <code>https://xxx.trycloudflare.com/v1</code>).</div>
+          <div id="connectionTestResult" class="field-hint">LM Studio: <code>http://localhost:1234/v1</code> · Ollama: <code>http://localhost:11434/v1</code>.</div>
         </div>
 
         <div class="field-group">
